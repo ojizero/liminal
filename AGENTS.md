@@ -579,7 +579,7 @@ All commit messages must follow [Conventional Commits 1.0.0](https://www.convent
 <type>[optional scope][optional !]: <description>
 ```
 
-A `commit-msg` hook enforces this locally via `mise run verify-commit`; CI verifies all commits in a PR since the base branch via `mise run verify-commits`. Git hooks are configured automatically when entering the project or running `mise install` (`setup:git-hooks`, idempotent).
+A `commit-msg` hook enforces this locally via `mise run verify-commit`; Forgejo Actions verifies all commits in a PR since the base branch via `mise run verify-commits`. Git hooks are configured automatically when entering the project or running `mise install` (`setup:git-hooks`, idempotent).
 
 **Allowed types** (Angular convention — custom types such as `security` or `deps` are rejected):
 
@@ -602,3 +602,10 @@ A `commit-msg` hook enforces this locally via `mise run verify-commit`; CI verif
 **Release notes** are generated from Conventional Commits between the previous release tag and `HEAD`. Preview with `mise run changelog` before bumping `VERSION`. Included in release notes: all allowed Conventional Commit types (`feat`, `fix`, `perf`, `revert`, `refactor`, `docs`, `build`, `chore`, `ci`, `style`, `test`) and any breaking change. Excluded: `chore(release):` commits and merge commits.
 
 Commit messages should be concise, direct, and descriptive.
+
+### CI and releases
+
+- The main repository is on the Forge (Forgejo), and GitHub is a push mirror. Open pull requests on the Forge. Never push to GitHub or make a tag there: the next mirror sync deletes what the Forge does not have.
+- Workflows live in `.forgejo/workflows/`. Do not add `.github/workflows/`: GitHub would run them on mirror pushes.
+- A `VERSION` change that reaches `main` starts a release. Do not change `VERSION` unless the user asks for a release.
+- See "CI and releases" in the README for the release steps, images, and secrets.

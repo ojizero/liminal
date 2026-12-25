@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="Copy the image of VERSION from the Forge to GHCR and Docker Hub"
+#MISE tools={crane="0.22.1"}
+set -euo pipefail
+
+source "${MISE_PROJECT_ROOT}/.mise/lib/release-scope.sh"
+source "${MISE_PROJECT_ROOT}/.mise/lib/images.sh"
+
+: "${FORGE_REGISTRY_TOKEN:?FORGE_REGISTRY_TOKEN is required}"
+: "${GHCR_TOKEN:?GHCR_TOKEN is required}"
+: "${DOCKERHUB_TOKEN:?DOCKERHUB_TOKEN is required}"
+
+version=$(current_version)
+
+registry_login "${FORGE_IMAGE%%/*}" "$FORGE_REGISTRY_TOKEN"
+registry_login ghcr.io "$GHCR_TOKEN"
+registry_login index.docker.io "$DOCKERHUB_TOKEN"
+
+for mirror in ghcr.io/ojizero/liminal index.docker.io/ojizero/liminal; do
+  crane copy "$FORGE_IMAGE:$version" "$mirror:$version"
+  crane tag "$mirror:$version" latest
+done

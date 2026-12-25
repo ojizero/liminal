@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Release and version validation helpers for CI tasks.
+# Release and version helpers for the CI and publish tasks.
 #
-# A release runs only when VERSION changes on push to main and the new value
-# exceeds the latest GitHub release tag. PRs validate VERSION only when the PR
-# modifies that file.
+# The v* tags on the Forge are the source of truth for released versions, so
+# these helpers need a clone with all tags.
 
 set -euo pipefail
 
@@ -19,18 +18,18 @@ version_lt() {
 }
 
 released_version() {
-  local latest_tag=${1:-}
+  local -a tags
+  mapfile -t tags < <(git tag -l 'v*' --sort=-v:refname)
 
-  if [[ -z "$latest_tag" ]]; then
-    return 0
+  if [[ "${#tags[@]}" -gt 0 ]]; then
+    echo "${tags[0]#v}"
   fi
+}
 
-  if [[ "$latest_tag" != v* ]]; then
-    echo "::error::Latest release tag '$latest_tag' must start with 'v'." >&2
-    return 1
-  fi
+version_tagged_at_head() {
+  local version=$1
 
-  echo "${latest_tag#v}"
+  [[ -n "$(git tag --points-at HEAD -l "v$version")" ]]
 }
 
 assert_version_not_behind_release() {
@@ -41,26 +40,4 @@ assert_version_not_behind_release() {
     echo "::error::VERSION ($current) is behind the latest release (v$released). Update VERSION to match or exceed the release tag."
     exit 1
   fi
-}
-
-version_bumped() {
-  local current=$1
-  local released=$2
-
-  [[ -z "$released" || "$current" != "$released" ]]
-}
-
-version_changed_in_range() {
-  local before=$1
-  local after=$2
-
-  if [[ -z "$before" || -z "$after" ]]; then
-    return 1
-  fi
-
-  if [[ "$before" =~ ^0+$ ]]; then
-    before=$(git hash-object -t tree /dev/null)
-  fi
-
-  git diff --name-only "$before" "$after" | grep -qx VERSION
 }

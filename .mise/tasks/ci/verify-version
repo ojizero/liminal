@@ -1,12 +1,21 @@
 #!/usr/bin/env bash
-#MISE description="Verify VERSION is not behind the latest GitHub release"
+#MISE description="Verify a VERSION change is not behind the latest release"
 set -euo pipefail
 
 source "${MISE_PROJECT_ROOT}/.mise/lib/release-scope.sh"
 
+: "${BEFORE:?BEFORE is required}"
+: "${AFTER:?AFTER is required}"
+
+# Three dots: compare with the merge base, so a release on the base branch
+# does not count as a change here.
+if git diff --quiet "$BEFORE...$AFTER" -- VERSION; then
+  echo "VERSION did not change."
+  exit 0
+fi
+
 current=$(current_version)
-latest_tag=$(gh release view --json tagName -q '.tagName' 2>/dev/null || echo "")
-released=$(released_version "$latest_tag")
+released=$(released_version)
 
 echo "Current version:  $current"
 echo "Released version: ${released:-<none>}"

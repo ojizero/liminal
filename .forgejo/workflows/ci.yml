@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: docker
+    env:
+      MISE_DISABLE_TOOLS: erlang,elixir
+      BEFORE: ${{ github.event.pull_request.base.sha }}
+      AFTER: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.forgejo/actions/mise
+      - run: mise run verify-commits
+      - run: mise run ci:verify-version
+
+  test:
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.forgejo/actions/mise
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: mix-${{ hashFiles('.mise.toml', 'mix.lock') }}
+          restore-keys: mix-
+      - run: mise run ci

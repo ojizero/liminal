@@ -1,0 +1,74 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+
+jobs:
+  check:
+    runs-on: docker
+    env:
+      MISE_DISABLE_TOOLS: erlang,elixir
+    outputs:
+      needs_release: ${{ steps.check.outputs.needs_release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.forgejo/actions/mise
+      - id: check
+        run: mise run ci:determine-release
+
+  test:
+    needs: check
+    if: needs.check.outputs.needs_release == 'true'
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.forgejo/actions/mise
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: mix-${{ hashFiles('.mise.toml', 'mix.lock') }}
+          restore-keys: mix-
+      - run: mise run ci
+
+  # Each step can run again after a failure: it skips what is published.
+  publish:
+    needs: [check, test]
+    if: needs.check.outputs.needs_release == 'true'
+    # Only this runner can reach the BuildKit service.
+    runs-on: sagittarius-a
+    env:
+      MISE_DISABLE_TOOLS: erlang,elixir
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.forgejo/actions/mise
+      - name: Build the image and push it to the Forge
+        run: mise run publish:image
+        env:
+          BUILDKIT_HOST: tcp://10.250.0.20:1234
+          BUILDKIT_CA: ${{ secrets.BUILDKIT_CA }}
+          BUILDKIT_CERT: ${{ secrets.BUILDKIT_CERT }}
+          BUILDKIT_KEY: ${{ secrets.BUILDKIT_KEY }}
+          # The job token cannot write packages.
+          FORGE_REGISTRY_TOKEN: ${{ secrets.FORGE_REGISTRY_TOKEN }}
+      - name: Make the tag and the release on the Forge
+        run: mise run publish:forgejo
+        env:
+          FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Copy the image to GHCR and Docker Hub
+        run: mise run publish:image-mirrors
+        env:
+          FORGE_REGISTRY_TOKEN: ${{ secrets.FORGE_REGISTRY_TOKEN }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Make the release on GitHub
+        run: mise run publish:github
+        env:
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}

@@ -167,7 +167,7 @@ chore(release): version 1.11.0
 **Enforcement**
 
 - A `commit-msg` Git hook validates each commit locally (`mise run verify-commit`)
-- CI checks all commits in a PR since the base branch (`mise run verify-commits`)
+- CI on the Forge checks all commits in a PR since the base branch (`mise run verify-commits`)
 - Hooks are configured automatically when you enter the project or run `mise install` (requires mise with shell activation)
 
 **Allowed types** — custom types such as `security` or `deps` are rejected:
@@ -218,6 +218,42 @@ lib/
 - **Janitor** (GenServer) — sweeps every 5 minutes (configurable): removes expired tags and orphaned links, then queues index retries for eligible links
 - **Indexer** (Tasks) — fire-and-forget HTTP fetch per link under `IndexerTaskSupervisor`; records failures with exponential backoff for the Janitor to retry
 - **Reindex** (GenServer) — coordinates one bulk reindex job at a time in rate-limited batches; progress is broadcast to subscribed LiveViews
+
+### CI and releases
+
+The main repository is on the [Forge](https://forge.ojizero.dev/ojizero/liminal) (Forgejo). A push mirror copies all branches and tags to [GitHub](https://github.com/ojizero/liminal). Forgejo Actions runs all CI and releases; GitHub runs no workflows.
+
+- [`ci.yml`](.forgejo/workflows/ci.yml) runs `mise run ci` on each pull request and on each push to `main`. On a pull request it also checks the commit messages, and `VERSION` if it changed.
+- [`release.yml`](.forgejo/workflows/release.yml) runs when a push to `main` changes `VERSION`.
+
+To release, change `VERSION` in a `chore(release):` commit and get it into `main`. The `v*` tags on the Forge are the source of truth for released versions, so do not make a tag by hand. The release has these steps, in this order:
+
+| Task | Result |
+|---|---|
+| `ci:determine-release`, `ci` | `VERSION` is newer than the last tag, the commits are valid, and the tests pass |
+| `publish:image` | The amd64 and arm64 image in the Forge registry, with the tags `<version>` and `latest` |
+| `publish:forgejo` | The `v<version>` tag and the release on the Forge |
+| `publish:image-mirrors` | The same image on GHCR and Docker Hub |
+| `publish:github` | The release on GitHub, on the tag that the push mirror copied |
+
+If a step fails, fix the cause and run the workflow again. It skips each part that is published.
+
+The images are:
+
+- `forge.ojizero.dev/ojizero/liminal`: the main one. The Forge requires a login to pull.
+- `ghcr.io/ojizero/liminal` and `ojizero/liminal` (Docker Hub): public copies.
+
+The release needs these Actions secrets on the Forge repository:
+
+| Secret | Use |
+|---|---|
+| `FORGE_REGISTRY_TOKEN` | Forge token of `ojizero` with the `write:package` scope. The job token cannot push images |
+| `GHCR_TOKEN` | GitHub classic token with the `write:packages` scope |
+| `DOCKERHUB_TOKEN` | Docker Hub token of `ojizero` that can read and write |
+| `GH_RELEASE_TOKEN` | GitHub token that can write the contents of `ojizero/liminal` |
+| `BUILDKIT_CA`, `BUILDKIT_CERT`, `BUILDKIT_KEY` | Client certificate for the BuildKit service |
+
+Jobs on the Forge runners cannot build images, so `publish:image` uses a BuildKit service next to the `sagittarius-a` runner. That is why the publish job runs only on that runner.
 
 ## License
 

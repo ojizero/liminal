@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#MISE description="Make the tag and the Forgejo release of VERSION at HEAD"
+#MISE tools={jq="1.8.2"}
+set -euo pipefail
+
+source "${MISE_PROJECT_ROOT}/.mise/lib/changelog.sh"
+
+: "${FORGEJO_TOKEN:?FORGEJO_TOKEN is required}"
+
+version=$(current_version)
+tag="v$version"
+releases="${GITHUB_SERVER_URL:-https://forge.tn.ojizero.dev}/api/v1/repos/ojizero/liminal/releases"
+auth=(-H "Authorization: token $FORGEJO_TOKEN")
+
+status=$(curl -sS "${auth[@]}" -o /dev/null -w '%{http_code}' "$releases/tags/$tag")
+case "$status" in
+  200)
+    echo "$tag is released on the Forge already."
+    exit 0
+    ;;
+  404) ;;
+  *)
+    echo "::error::The Forge answered $status for the release $tag." >&2
+    exit 1
+    ;;
+esac
+
+# Forgejo makes the tag with the release. The push mirror then copies the
+# tag to GitHub.
+notes=$(changelog_for_version "$version")
+jq -n --arg tag "$tag" --arg commit "$(git rev-parse HEAD)" --arg notes "$notes" \
+  '{tag_name: $tag, target_commitish: $commit, name: $tag, body: $notes}' |
+  curl -fsS "${auth[@]}" -H "Content-Type: application/json" --data @- "$releases" |
+  jq -r .html_url

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+#MISE description="Build the image of VERSION and push it to the Forge registry"
+#MISE tools={"github:moby/buildkit"="0.35.2", crane="0.22.1"}
+set -euo pipefail
+
+source "${MISE_PROJECT_ROOT}/.mise/lib/release-scope.sh"
+source "${MISE_PROJECT_ROOT}/.mise/lib/images.sh"
+
+: "${BUILDKIT_HOST:?BUILDKIT_HOST is required}"
+: "${BUILDKIT_CA:?BUILDKIT_CA is required}"
+: "${BUILDKIT_CERT:?BUILDKIT_CERT is required}"
+: "${BUILDKIT_KEY:?BUILDKIT_KEY is required}"
+: "${FORGE_REGISTRY_TOKEN:?FORGE_REGISTRY_TOKEN is required}"
+
+version=$(current_version)
+registry_login "${FORGE_IMAGE%%/*}" "$FORGE_REGISTRY_TOKEN"
+
+# A second build gets a new digest, so never replace a released image.
+if version_tagged_at_head "$version" && crane digest "$FORGE_IMAGE:$version"; then
+  echo "$FORGE_IMAGE:$version is released already; skipping the build."
+  exit 0
+fi
+
+certs="$DOCKER_CONFIG/buildkit"
+(
+  umask 077
+  mkdir "$certs"
+  printf '%s\n' "$BUILDKIT_CA" >"$certs/ca.pem"
+  printf '%s\n' "$BUILDKIT_CERT" >"$certs/cert.pem"
+  printf '%s\n' "$BUILDKIT_KEY" >"$certs/key.pem"
+)
+
+buildctl --tlsdir "$certs" build \
+  --progress plain \
+  --frontend dockerfile.v0 \
+  --local context=. \
+  --local dockerfile=. \
+  --opt platform=linux/amd64,linux/arm64 \
+  --opt attest:provenance=mode=min \
+  --output "type=image,\"name=$FORGE_IMAGE:$version,$FORGE_IMAGE:latest\",push=true"

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#MISE description="Make the GitHub release of VERSION from the mirrored tag"
+set -euo pipefail
+
+source "${MISE_PROJECT_ROOT}/.mise/lib/changelog.sh"
+
+: "${GH_TOKEN:?GH_TOKEN is required}"
+
+repo=ojizero/liminal
+version=$(current_version)
+tag="v$version"
+
+# The tag must come from the push mirror: the next sync deletes a tag that
+# the Forge does not have.
+want=$(git rev-parse HEAD)
+for _ in $(seq 40); do
+  got=$(gh api "repos/$repo/commits/$tag" --jq .sha 2>/dev/null) && break
+  got=
+  sleep 15
+done
+if [[ "$got" != "$want" ]]; then
+  echo "::error::Tag $tag on GitHub is at '${got:-missing}', not $want. Sync the push mirror on the Forge, then run this job again." >&2
+  exit 1
+fi
+
+if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+  echo "$tag is released on GitHub already."
+  exit 0
+fi
+
+changelog_for_version "$version" |
+  gh release create "$tag" --repo "$repo" --verify-tag --title "$tag" --notes-file -
