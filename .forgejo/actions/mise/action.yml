@@ -2,7 +2,7 @@ name: mise
 description: >
   Install mise and the project tools. A cache keeps both between runs of the
   same job. Set MISE_DISABLE_TOOLS on a job that does not need Erlang and
-  Elixir: mise compiles Erlang from source on Debian.
+  Elixir.
 
 inputs:
   version:
@@ -39,6 +39,9 @@ runs:
       env:
         MISE_VERSION: ${{ inputs.version }}
         MISE_SHA256: ${{ inputs.sha256 }}
+        # mise has no Erlang build for Debian and compiles it from source.
+        # This Ubuntu build runs on bookworm: its glibc is older.
+        MISE_ERLANG_PRECOMPILED_OS: ubuntu-22.04
       run: |
         set -euo pipefail
         bin="$HOME/.local/bin"
