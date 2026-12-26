@@ -226,6 +226,8 @@ The main repository is on the [Forge](https://forge.ojizero.dev/ojizero/liminal)
 - [`ci.yml`](.forgejo/workflows/ci.yml) runs `mise run ci` on each pull request and on each push to `main`. On a pull request it also checks the commit messages, and `VERSION` if it changed.
 - [`release.yml`](.forgejo/workflows/release.yml) runs when a push to `main` changes `VERSION`.
 
+Both install mise and the tools with the shared [`mise` action](https://forge.ojizero.dev/ojizero/actions).
+
 To release, change `VERSION` in a `chore(release):` commit and get it into `main`. The `v*` tags on the Forge are the source of truth for released versions, so do not make a tag by hand. The release has these steps, in this order:
 
 | Task | Result |
